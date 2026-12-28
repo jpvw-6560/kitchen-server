@@ -606,6 +606,29 @@ input:disabled + .slider {
   justify-content: flex-end;
 }
 
+.favori-card-actions {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.favori-card-thumb {
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.favori-card-thumb-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  font-size: 1.1rem;
+}
+
 .btn-icon {
   padding: 0.5rem;
   background: transparent;

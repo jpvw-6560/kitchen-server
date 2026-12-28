@@ -144,6 +144,7 @@ class Plat {
     const [rows] = await pool.query(`
       SELECT p.*, 
              COUNT(DISTINCT pi.id) as nb_ingredients,
+             m.chemin_fichier as photo_principale,
              (
                SELECT COUNT(*) 
                FROM menu_calendrier mc 
@@ -151,7 +152,8 @@ class Plat {
              ) as nb_occurrences
       FROM plats p
       LEFT JOIN plat_ingredients pi ON p.id = pi.plat_id
-      GROUP BY p.id
+      LEFT JOIN medias m ON p.id = m.plat_id AND m.principale = TRUE AND m.type = 'image'
+      GROUP BY p.id, m.chemin_fichier
       ORDER BY nb_occurrences DESC, p.nom ASC
     `);
     return rows;

@@ -626,7 +626,10 @@ function renderFavoris(favoris) {
         <span>👥 ${plat.nombre_personnes} pers.</span>
         <span>📊 ${plat.nb_occurrences || 0}×</span>
       </div>
-      <div class="card-actions">
+      <div class="card-actions favori-card-actions">
+        ${plat.photo_principale
+          ? `<img src="/${escapeHtml(plat.photo_principale)}" alt="${escapeHtml(plat.nom)}" class="favori-card-thumb" loading="lazy">`
+          : '<span class="favori-card-thumb favori-card-thumb-empty" aria-hidden="true">🍽️</span>'}
         <button class="btn-icon" onclick="showPlatAnnualCalendar(event, ${plat.id})" title="Calendrier annuel" aria-label="Calendrier annuel">📅</button>
       </div>
     </div>
