@@ -46,6 +46,19 @@ async function getPlatCalendar(req, res) {
 }
 
 /**
+ * Récupère les plats les moins souvent réalisés
+ */
+async function getLeastCookedPlats(req, res) {
+  try {
+    const plats = await Plat.getLeastCooked(req.query.limit === undefined ? null : req.query.limit);
+    res.json(plats);
+  } catch (err) {
+    console.error('Erreur getLeastCookedPlats:', err);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+}
+
+/**
  * Recherche de plats
  */
 async function searchPlats(req, res) {
@@ -250,6 +263,7 @@ module.exports = {
   getAllPlats,
   getPlatById,
   getPlatCalendar,
+  getLeastCookedPlats,
   searchPlats,
   getFavoris,
   createPlat,

@@ -51,9 +51,11 @@ Le projet est un monolithe simple :
 - Planification d'un plat par jour avec nombre de personnes et notes.
 - Modification et suppression du menu d'un jour.
 - Recherche de recette dans la modale de planification par nom ou ingrédients principaux.
+- Bouton **Suggestions** dans la modale de planification pour choisir un plat délaissé et le sélectionner directement pour la date en cours.
 - Création rapide d'une recette depuis la modale de menu.
 - Vidage de la semaine complète (en mode édition).
 - Indicateur du nombre de fois où un plat a été proposé au cours des 6 derniers mois.
+- Bouton **Suggestions** : affiche tous les plats triés du moins au plus réalisé, avec leur vignette et leur nombre de réalisations ; chaque plat dispose d'un bouton **Choisir** ouvrant « Planifier un menu » avec la recette présélectionnée et une date modifiable.
 
 ### Calendrier annuel par recette
 - Accessible depuis les cartes de la vue Favoris via l'icône 📅.
@@ -193,6 +195,7 @@ Toutes les routes sont préfixées par `/api`.
 - `GET /api/plats` — Liste de toutes les recettes avec photo principale et informations associées.
 - `GET /api/plats/search?q=...` — Recherche de recettes.
 - `GET /api/plats/favoris` — Liste utilisée par la vue Favoris (triée par occurrences).
+- `GET /api/plats/moins-sortis` — Tous les plats triés du moins au plus réalisé (`?limit=N` optionnel).
 - `GET /api/plats/:id` — Détails complets d'une recette (ingrédients, préparation, médias).
 - `GET /api/plats/:id/calendrier` — Dates de réalisation d'une recette pour le calendrier annuel.
 - `POST /api/plats` — Créer une recette.

@@ -9,6 +9,7 @@ const platController = require('../controllers/platController');
 router.get('/', platController.getAllPlats);
 router.get('/search', platController.searchPlats);
 router.get('/favoris', platController.getFavoris);
+router.get('/moins-sortis', platController.getLeastCookedPlats);
 router.post('/', platController.createPlat);
 
 // Route de duplication (AVANT /:id pour éviter les conflits)

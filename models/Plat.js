@@ -160,6 +160,35 @@ class Plat {
   }
   
   /**
+   * Récupère les plats les moins souvent réalisés.
+   * Sans limite, retourne la liste complète triée par occurrences croissantes.
+   */
+  static async getLeastCooked(limit = null) {
+    let limitClause = '';
+    if (limit !== null && limit !== undefined && limit !== '') {
+      const parsed = Number.parseInt(limit, 10);
+      if (Number.isInteger(parsed) && parsed > 0) {
+        const safeLimit = Math.min(parsed, 500);
+        limitClause = `LIMIT ${safeLimit}`;
+      }
+    }
+    const [rows] = await pool.query(`
+      SELECT p.id, p.nom, p.type, p.difficulte, p.temps_preparation,
+             m.chemin_fichier as photo_principale,
+             (
+               SELECT COUNT(*)
+               FROM menu_calendrier mc
+               WHERE mc.plat_id = p.id
+             ) as nb_occurrences
+      FROM plats p
+      LEFT JOIN medias m ON p.id = m.plat_id AND m.principale = TRUE AND m.type = 'image'
+      ORDER BY nb_occurrences ASC, p.nom ASC
+      ${limitClause}
+    `);
+    return rows;
+  }
+
+  /**
    * Récupère les dates auxquelles un plat a été réalisé, avec les infos du menu
    */
   static async getCalendarEntries(platId) {

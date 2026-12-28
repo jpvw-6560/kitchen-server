@@ -1652,7 +1652,68 @@ function setupCalendrier() {
     loadCalendrierSemaine();
   });
   
+  document.getElementById('btn-suggestions').addEventListener('click', () => {
+    suggestionsForMenuModal = false;
+    showSuggestions();
+  });
+  const btnMenuSuggestions = document.getElementById('btn-menu-suggestions');
+  if (btnMenuSuggestions) {
+    btnMenuSuggestions.addEventListener('click', () => {
+      suggestionsForMenuModal = true;
+      showSuggestions();
+    });
+  }
   document.getElementById('btn-clear-week').addEventListener('click', clearWeek);
+}
+
+let suggestionsForMenuModal = false;
+
+async function showSuggestions() {
+  const list = document.getElementById('suggestions-list');
+  list.innerHTML = '<p class="menu-empty">Chargement des suggestions...</p>';
+  document.getElementById('modal-suggestions').classList.add('active');
+
+  try {
+    const response = await fetch(`${API_BASE}/plats/moins-sortis`);
+    if (!response.ok) throw new Error('Réponse API invalide');
+    const plats = await response.json();
+    if (!Array.isArray(plats) || plats.length === 0) {
+      list.innerHTML = '<p class="menu-empty">Aucune recette disponible</p>';
+      return;
+    }
+    list.innerHTML = plats.map((plat, index) => `
+      <div class="suggestion-item">
+        <span class="suggestion-rank">${index + 1}</span>
+        ${plat.photo_principale
+          ? `<img src="/${escapeHtml(plat.photo_principale)}" alt="${escapeHtml(plat.nom)}" class="suggestion-thumb" loading="lazy">`
+          : '<span class="suggestion-thumb suggestion-thumb-empty" aria-hidden="true">🍽️</span>'}
+        <span class="suggestion-name">${escapeHtml(plat.nom)}</span>
+        <span class="suggestion-count">${plat.nb_occurrences || 0}×</span>
+        <button type="button" class="btn-primary suggestion-choose" onclick="chooseSuggestion(${plat.id})">Choisir</button>
+      </div>
+    `).join('');
+  } catch (err) {
+    console.error('Erreur chargement suggestions:', err);
+    list.innerHTML = '<p class="menu-empty">Erreur lors du chargement des suggestions</p>';
+  }
+}
+
+async function chooseSuggestion(platId) {
+  if (!state.editMode) {
+    showNotification('Veuillez activer le mode édition pour planifier un menu.', 'warning');
+    return;
+  }
+  document.getElementById('modal-suggestions').classList.remove('active');
+  if (suggestionsForMenuModal) {
+    suggestionsForMenuModal = false;
+    await applyPlatToMenuModal(platId);
+    return;
+  }
+  const today = new Date();
+  const dateStr = formatDate(today);
+  const jourRaw = today.toLocaleDateString('fr-FR', { weekday: 'long' });
+  const jour = jourRaw.charAt(0).toUpperCase() + jourRaw.slice(1);
+  openMenuModal(dateStr, jour, platId, 2, '', 'plan');
 }
 
 function getMonday(date) {
@@ -2248,24 +2309,57 @@ let selectedPlatForMenu = null;
 let searchMenuTimeout;
 let menuSearchInitialized = false;
 
+function updateMenuDateLabel(dateStr = null) {
+  const dateInput = document.getElementById("menu-date");
+  const dateLabel = document.getElementById("menu-date-label");
+  if (!dateInput || !dateLabel) return;
+  const value = dateStr || dateInput.value;
+  if (!value) {
+    dateLabel.textContent = "";
+    return;
+  }
+  const date = new Date(value + "T12:00:00");
+  if (Number.isNaN(date.getTime())) {
+    dateLabel.textContent = "";
+    return;
+  }
+  const jourRaw = date.toLocaleDateString("fr-FR", { weekday: "long" });
+  const jour = jourRaw.charAt(0).toUpperCase() + jourRaw.slice(1);
+  dateLabel.textContent = `${jour} ${date.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`;
+}
+
+async function applyPlatToMenuModal(platId) {
+  try {
+    const response = await fetch(`${API_BASE}/plats/${platId}`);
+    const plat = await response.json();
+    selectedPlatForMenu = plat;
+    document.getElementById("menu-components-search").value = [
+      plat.feculent_nom,
+      plat.legume_nom,
+      plat.proteine_nom
+    ].filter(Boolean).join(', ');
+    displaySelectedPlat(plat);
+  } catch (err) {
+    console.error("Erreur chargement plat:", err);
+    showNotification("Erreur lors du chargement de la recette", "error");
+  }
+}
+
 /**
  * Ouvre la modale pour planifier un menu
  */
-async function openMenuModal(dateStr, jour, platId = null, nbPersonnes = 2, notes = "") {
+async function openMenuModal(dateStr, jour, platId = null, nbPersonnes = 2, notes = "", mode = null) {
   if (!state.editMode) {
     showNotification('Veuillez activer le mode édition pour gérer les plats du calendrier.', 'warning');
     return;
   }
   
-  const modal = document.getElementById("modal-menu");
   const title = document.getElementById("modal-menu-title");
-  const dateLabel = document.getElementById("menu-date-label");
   const deleteBtn = document.getElementById("btn-delete-menu");
   
   // Configurer la modale
   document.getElementById("menu-date").value = dateStr;
-  const date = new Date(dateStr + "T12:00:00");
-  dateLabel.textContent = `${jour} ${date.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`;
+  updateMenuDateLabel(dateStr);
   document.getElementById("menu-personnes").value = nbPersonnes;
   document.getElementById("menu-notes").value = notes || "";
   document.getElementById("menu-components-search").value = "";
@@ -2274,23 +2368,11 @@ async function openMenuModal(dateStr, jour, platId = null, nbPersonnes = 2, note
   
   // Si un plat est déjà planifié, charger ses infos
   if (platId && platId !== "null") {
-    title.textContent = "Modifier le menu";
-    deleteBtn.style.display = "inline-block";
-    deleteBtn.onclick = () => deleteMenu(dateStr);
+    title.textContent = mode === "plan" ? "Planifier un menu" : "Modifier le menu";
+    deleteBtn.style.display = mode === "plan" ? "none" : "inline-block";
+    deleteBtn.onclick = mode === "plan" ? null : () => deleteMenu(document.getElementById("menu-date").value || dateStr);
     
-    try {
-      const response = await fetch(`${API_BASE}/plats/${platId}`);
-      const plat = await response.json();
-      selectedPlatForMenu = plat;
-      document.getElementById("menu-components-search").value = [
-        plat.feculent_nom,
-        plat.legume_nom,
-        plat.proteine_nom
-      ].filter(Boolean).join(', ');
-      displaySelectedPlat(plat);
-    } catch (err) {
-      console.error("Erreur chargement plat:", err);
-    }
+    await applyPlatToMenuModal(platId);
   } else {
     title.textContent = "Planifier un menu";
     deleteBtn.style.display = "none";
@@ -2381,7 +2463,7 @@ async function openMenuModal(dateStr, jour, platId = null, nbPersonnes = 2, note
     }
   }
   
-  modal.classList.add('active');
+  document.getElementById("modal-menu").classList.add('active');
   
   // Focus sur le nom du plat
   setTimeout(() => document.getElementById("menu-search").focus(), 100);
