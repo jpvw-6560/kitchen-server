@@ -78,6 +78,7 @@ const state = {
   editMode: false,  // Mode édition désactivé par défaut
   readOnlyPlat: false, // Formulaire plat ouvert en lecture seule
   annualCalendar: null, // Calendrier annuel d'un plat
+  favoris: [], // Liste complète des recettes de la vue Favoris
   typeFilter: 'all'  // Filtre type: 'all', 'Plat', 'Dessert'
 };
 
@@ -250,6 +251,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupCalendrier();
   setupEditModeToggle();
   setupFilterToggle();
+  setupFavorisFilters();
   updateEditModeUI();  // Initialiser l'état des boutons
 });
 
@@ -324,10 +326,43 @@ async function loadIngredients() {
 async function loadFavoris() {
   try {
     const response = await fetch(`${API_BASE}/plats/favoris`);
-    const favoris = await response.json();
-    renderFavoris(favoris);
+    state.favoris = await response.json();
+    applyFavorisFilters();
   } catch (err) {
     console.error('Erreur chargement favoris:', err);
+  }
+}
+
+function applyFavorisFilters() {
+  const searchInput = document.getElementById('favoris-search');
+  const typeSelect = document.getElementById('favoris-type-filter');
+  const search = (searchInput ? searchInput.value : '').toLowerCase().trim();
+  const type = typeSelect ? typeSelect.value : 'all';
+
+  let filtered = state.favoris || [];
+  if (type !== 'all') {
+    filtered = filtered.filter((plat) => plat.type === type);
+  }
+  if (search) {
+    filtered = filtered.filter((plat) => {
+      const text = [plat.nom, plat.description, plat.ingredients_texte]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return text.includes(search);
+    });
+  }
+  renderFavoris(filtered);
+}
+
+function setupFavorisFilters() {
+  const searchInput = document.getElementById('favoris-search');
+  const typeSelect = document.getElementById('favoris-type-filter');
+  if (searchInput) {
+    searchInput.addEventListener('input', applyFavorisFilters);
+  }
+  if (typeSelect) {
+    typeSelect.addEventListener('change', applyFavorisFilters);
   }
 }
 
@@ -610,7 +645,7 @@ function renderFavoris(favoris) {
   const container = document.getElementById('favoris-list');
   
   if (favoris.length === 0) {
-    container.innerHTML = '<p class="menu-empty">Aucune recette</p>';
+    container.innerHTML = '<p class="menu-empty">Aucune recette trouvée</p>';
     return;
   }
   

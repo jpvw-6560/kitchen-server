@@ -150,6 +150,16 @@
     <div class="view" id="view-favoris">
       <div class="view-header">
         <h2>📖 Toutes mes recettes</h2>
+        <div class="favoris-filters">
+          <select id="favoris-type-filter" class="search-input" aria-label="Filtrer par type">
+            <option value="all">Tous les types</option>
+            <option value="Plat">Plats</option>
+            <option value="Dessert">Desserts</option>
+            <option value="Sauce">Sauces</option>
+            <option value="Confiture">Confitures</option>
+          </select>
+          <input type="search" id="favoris-search" class="search-input" placeholder="Filtrer par nom..." aria-label="Filtrer par nom">
+        </div>
       </div>
       <div id="favoris-list" class="cards-grid"></div>
     </div>
