@@ -1847,14 +1847,14 @@ tbody tr:hover {
 
 .recette-viewer-content {
   display: grid;
-  grid-template-columns: minmax(280px, 0.8fr) minmax(360px, 1.2fr);
+  grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr);
   gap: 0;
   width: min(1180px, calc(100% - 3rem));
   margin: 2rem auto;
   padding: 0;
   overflow: auto;
   height: 100%;
-  background: linear-gradient(90deg, #f3efe5 0%, #fffdf7 49.7%, #ded7c8 50%, #fffdf7 50.3%, #f3efe5 100%);
+  background: linear-gradient(90deg, #f3efe5 0%, #fffdf7 45%, #fffdf7 100%);
   color: #242820;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
 }
@@ -1866,6 +1866,10 @@ tbody tr:hover {
   border-radius: 0;
   overflow-y: auto;
   height: 100%;
+}
+
+.recette-viewer-left {
+  border-right: 1px solid #ded7c8;
 }
 
 .recette-viewer-left h2,
@@ -2053,7 +2057,7 @@ tbody tr:hover {
 /* Responsive tablette : deux colonnes maintenues pour le confort de lecture */
 @media (max-width: 1024px) {
   .recette-viewer-content {
-    grid-template-columns: minmax(240px, 0.9fr) minmax(340px, 1.1fr);
+    grid-template-columns: minmax(200px, 1fr) minmax(0, 2fr);
     gap: 0;
     width: calc(100% - 2rem);
     margin: 1rem auto;
@@ -2082,6 +2086,10 @@ tbody tr:hover {
     min-height: 100%;
     overflow: visible;
     padding: 1.5rem;
+  }
+
+  .recette-viewer-left {
+    border-right: none;
   }
 
   .recette-viewer.viewing-ingredients .recette-viewer-right {
