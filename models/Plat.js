@@ -158,18 +158,33 @@ class Plat {
   }
   
   /**
+   * Récupère les dates auxquelles un plat a été réalisé, avec les infos du menu
+   */
+  static async getCalendarEntries(platId) {
+    const [rows] = await pool.query(
+      `SELECT DATE_FORMAT(mc.date, '%Y-%m-%d') as date,
+              mc.plat_id, mc.nombre_personnes, mc.notes
+       FROM menu_calendrier mc
+       WHERE mc.plat_id = ?
+       ORDER BY mc.date`,
+      [platId]
+    );
+    return rows;
+  }
+
+  /**
    * Crée un nouveau plat
    */
   static async create(platData) {
     const { nom, description, type, temps_preparation, difficulte, conseils_chef, nombre_personnes,
-      feculent_id, legume_id, proteine_id, preparation } = platData;
+      feculent_id, legume_id, proteine_id, preparation, ingredients_texte } = platData;
     const [result] = await pool.query(
       `INSERT INTO plats
        (nom, description, type, temps_preparation, difficulte, conseils_chef, nombre_personnes,
-        feculent_id, legume_id, proteine_id, preparation)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        feculent_id, legume_id, proteine_id, preparation, ingredients_texte)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [nom.trim(), description, type || 'Plat', temps_preparation, difficulte, conseils_chef, nombre_personnes,
-        feculent_id || null, legume_id || null, proteine_id || null, preparation]
+        feculent_id || null, legume_id || null, proteine_id || null, preparation, ingredients_texte || null]
     );
     return result.insertId;
   }
@@ -179,13 +194,14 @@ class Plat {
    */
   static async update(id, platData) {
     const { nom, description, type, temps_preparation, difficulte, conseils_chef, nombre_personnes, favori,
-      feculent_id, legume_id, proteine_id, preparation } = platData;
+      feculent_id, legume_id, proteine_id, preparation, ingredients_texte } = platData;
     await pool.query(
       `UPDATE plats SET nom = ?, description = ?, type = ?, temps_preparation = ?, difficulte = ?,
        conseils_chef = ?, nombre_personnes = ?, favori = ?, feculent_id = ?, legume_id = ?,
-       proteine_id = ?, preparation = ? WHERE id = ?`,
+       proteine_id = ?, preparation = ?, ingredients_texte = ? WHERE id = ?`,
       [nom.trim(), description, type || 'Plat', temps_preparation, difficulte, conseils_chef, nombre_personnes,
-        favori, feculent_id || null, legume_id || null, proteine_id || null, preparation, id]
+        favori, feculent_id || null, legume_id || null, proteine_id || null, preparation,
+        ingredients_texte || null, id]
     );
     return true;
   }
@@ -279,8 +295,8 @@ class Plat {
       // Créer le nouveau plat (copie)
       const [result] = await connection.query(`
         INSERT INTO plats (nom, description, type, temps_preparation, difficulte, conseils_chef,
-               nombre_personnes, favori, feculent_id, legume_id, proteine_id, preparation)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               nombre_personnes, favori, feculent_id, legume_id, proteine_id, preparation, ingredients_texte)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `, [
         newName,
         plat.description,
@@ -293,7 +309,8 @@ class Plat {
         plat.feculent_id,
         plat.legume_id,
         plat.proteine_id,
-        plat.preparation
+        plat.preparation,
+        plat.ingredients_texte || null
       ]);
       
       const newPlatId = result.insertId;

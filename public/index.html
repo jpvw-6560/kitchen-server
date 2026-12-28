@@ -112,17 +112,6 @@
         </div>
       </div>
       <div id="calendrier-grid" class="calendrier-container"></div>
-      <div class="liste-courses-section">
-        <h3>🛒 Liste de courses</h3>
-        <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem; align-items: center; flex-wrap: wrap;">
-          <button class="btn-primary" id="btn-liste-courses">Générer la liste des courses</button>
-          <button class="btn-secondary" id="btn-select-all">Tout sélectionner</button>
-          <button class="btn-secondary" id="btn-deselect-all">Tout désélectionner</button>
-          <button class="btn-secondary" id="btn-preview-courses" style="display: none;">📄 Aperçu pour impression</button>
-          <span id="selection-info" style="color: var(--text-secondary); font-size: 0.9rem;"></span>
-        </div>
-        <div id="liste-courses-content"></div>
-      </div>
     </div>
 
     <!-- Vue Ingrédients -->
@@ -199,10 +188,6 @@
             <label>Temps de préparation (min)</label>
             <input type="number" id="plat-temps" min="0">
           </div>
-          <div class="form-group">
-            <label>Nombre de personnes</label>
-            <input type="number" id="plat-personnes" value="2" min="1">
-          </div>
         </div>
         
         <div class="form-group">
@@ -252,9 +237,15 @@
         </div>
 
         <div class="form-section">
-          <h3>🧺 Liste complète des ingrédients</h3>
-          <div id="plat-ingredients-list"></div>
-          <button type="button" class="btn-secondary" id="btn-add-ingredient">➕ Ajouter un ingrédient</button>
+          <h3>🧺 Ingrédients</h3>
+          <div class="form-group servings-group">
+            <label for="plat-personnes">Pour</label>
+            <div class="servings-input-row">
+              <input type="number" id="plat-personnes" value="2" min="1">
+              <span>personnes</span>
+            </div>
+          </div>
+          <textarea id="plat-ingredients-texte" rows="12" placeholder="Un ingrédient par ligne...&#10;Exemple :&#10;500 g de pommes de terre&#10;2 oignons&#10;Sel et poivre"></textarea>
         </div>
 
         <!-- Section Préparation -->
@@ -346,15 +337,20 @@
     </div>
   </div>
 
-  <!-- Modale Aperçu Liste de Courses -->
-  <div id="modal-preview-courses" class="modal">
-    <div class="modal-content" style="max-width: 400px; padding: 1rem;">
+  <!-- Modale Calendrier annuel d'un plat -->
+  <div id="modal-calendrier-annuel" class="modal">
+    <div class="modal-content modal-calendar">
       <span class="modal-close">&times;</span>
-      <h2 style="font-size: 1.3rem; margin-bottom: 1rem;">📄 Liste de Courses</h2>
-      <div style="margin-bottom: 1rem; text-align: center;">
-        <button onclick="window.print()" class="btn-primary">🖨️ Imprimer</button>
+      <h2 class="annual-calendar-header">
+        <span>📅</span>
+        <select id="annual-calendar-plat-select" class="annual-calendar-plat-select" onchange="changeAnnualCalendarPlat(this.value)" aria-label="Choisir la recette"></select>
+      </h2>
+      <div class="annual-calendar-toolbar">
+        <button type="button" class="btn-secondary" onclick="changeAnnualCalendarYear(-1)">◀</button>
+        <span id="annual-calendar-year" class="annual-calendar-year"></span>
+        <button type="button" class="btn-secondary" onclick="changeAnnualCalendarYear(1)">▶</button>
       </div>
-      <div id="preview-courses-content" style="font-family: Arial, sans-serif; font-size: 0.95rem;"></div>
+      <div id="annual-calendar-grid" class="annual-calendar-grid"></div>
     </div>
   </div>
 

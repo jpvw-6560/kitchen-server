@@ -33,6 +33,19 @@ async function getPlatById(req, res) {
 }
 
 /**
+ * Récupère les dates de réalisation d'un plat pour le calendrier annuel
+ */
+async function getPlatCalendar(req, res) {
+  try {
+    const entries = await Plat.getCalendarEntries(req.params.id);
+    res.json(entries);
+  } catch (err) {
+    console.error('Erreur getPlatCalendar:', err);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+}
+
+/**
  * Recherche de plats
  */
 async function searchPlats(req, res) {
@@ -236,6 +249,7 @@ async function duplicatePlat(req, res) {
 module.exports = {
   getAllPlats,
   getPlatById,
+  getPlatCalendar,
   searchPlats,
   getFavoris,
   createPlat,

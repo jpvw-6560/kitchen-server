@@ -520,12 +520,7 @@ input:disabled + .slider {
   padding: 1.5rem;
   box-shadow: 0 2px 8px var(--shadow);
   transition: all 0.3s;
-  cursor: pointer;
-}
-
-.card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 8px 24px var(--shadow);
+  cursor: default;
 }
 
 .card-header {
@@ -694,21 +689,139 @@ input:disabled + .slider {
   display: inline;
 }
 
-/* Liste de courses */
-.liste-courses-section {
-  background: var(--bg-secondary);
+/* Calendrier annuel d'un plat */
+.modal-calendar {
+  max-width: 1100px;
+  width: 95%;
+}
+
+.annual-calendar-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.annual-calendar-plat-select {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.35rem 0.75rem;
+  border: 2px solid var(--border);
   border-radius: var(--radius);
-  padding: 2rem;
-  box-shadow: 0 2px 8px var(--shadow);
-  margin-top: 2rem;
+  background: var(--bg-primary);
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 1.4rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
-.liste-courses-section h3 {
-  margin-bottom: 1rem;
+.annual-calendar-plat-select:focus {
+  outline: none;
+  border-color: var(--primary);
 }
 
-#liste-courses-content {
-  margin-top: 1rem;
+.annual-calendar-plat-select option {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 1rem;
+}
+
+.annual-calendar-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.annual-calendar-year {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--primary);
+  min-width: 4rem;
+  text-align: center;
+}
+
+.annual-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.annual-month {
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.75rem;
+}
+
+.annual-month h3 {
+  text-align: center;
+  font-size: 1rem;
+  color: var(--primary);
+  margin-bottom: 0.5rem;
+}
+
+.annual-weekdays,
+.annual-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.annual-weekdays span {
+  text-align: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  padding-bottom: 0.25rem;
+}
+
+.annual-day {
+  position: relative;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.annual-day-number {
+  line-height: 1;
+}
+
+.annual-day-done {
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  color: var(--text-primary);
+}
+
+.annual-day-dish {
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+@media (max-width: 768px) {
+  .annual-calendar-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .annual-calendar-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Accordéon des catégories d'ingrédients */
@@ -868,6 +981,22 @@ tbody tr:hover {
   justify-content: center;
 }
 
+/* Formulaire recette en lecture seule : tout est visible, rien n'est modifiable */
+.modal.read-only input:disabled,
+.modal.read-only textarea:disabled,
+.modal.read-only select:disabled {
+  opacity: 1;
+  color: var(--text-primary);
+  -webkit-text-fill-color: var(--text-primary);
+  cursor: default;
+}
+
+.modal.read-only .media-upload-zone,
+.modal.read-only .media-overlay,
+.modal.read-only .media-principale {
+  display: none;
+}
+
 .modal-content {
   background: var(--bg-secondary);
   border-radius: var(--radius);
@@ -917,7 +1046,8 @@ tbody tr:hover {
 
 .form-group input,
 .form-group textarea,
-.form-group select {
+.form-group select,
+.form-section textarea {
   width: 100%;
   padding: 0.75rem;
   border: 2px solid var(--border);
@@ -931,7 +1061,8 @@ tbody tr:hover {
 
 .form-group input:focus,
 .form-group textarea:focus,
-.form-group select:focus {
+.form-group select:focus,
+.form-section textarea:focus {
   outline: none;
   border-color: var(--primary);
 }
@@ -1191,6 +1322,23 @@ tbody tr:hover {
   text-align: center;
   margin-bottom: 2rem;
   line-height: 1.6;
+}
+
+.confirm-dialog-input {
+  width: 100%;
+  padding: 0.75rem;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 1rem;
+  font-family: inherit;
+  margin-bottom: 1.5rem;
+}
+
+.confirm-dialog-input:focus {
+  outline: none;
+  border-color: var(--primary);
 }
 
 .confirm-dialog-actions {
@@ -1763,6 +1911,34 @@ tbody tr:hover {
   color: #293c30;
 }
 
+.recette-viewer-servings {
+  color: #62675e;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-size: 1.15rem;
+  margin: 0 0 1rem;
+}
+
+.servings-group {
+  margin-bottom: 1rem;
+}
+
+.servings-input-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.servings-input-row input {
+  width: 96px;
+  text-align: center;
+}
+
+.servings-input-row span {
+  color: var(--text-secondary);
+  font-size: 1rem;
+}
+
 .recette-viewer-ingredients {
   list-style: none;
   padding: 0;
@@ -1770,23 +1946,19 @@ tbody tr:hover {
 }
 
 .recette-viewer-ingredients li {
-  padding: 0.55rem 0;
+  display: block;
+  padding: 0.35rem 0;
   margin-bottom: 0;
   background: transparent;
-  border-bottom: 1px solid #ddd6c8;
-  display: flex;
-  gap: 1rem;
+  border-bottom: none;
   font-size: 1.1rem;
-}
-
-.ingredient-quantite {
-  color: #496b54;
-  font-weight: 700;
-  min-width: 80px;
-}
-
-.ingredient-nom {
+  line-height: 1.55;
   color: #242820;
+}
+
+.recette-viewer-empty {
+  color: #62675e;
+  font-style: italic;
 }
 
 .recette-viewer-conseils {
@@ -1872,23 +2044,56 @@ tbody tr:hover {
   white-space: pre-line;
 }
 
-/* Responsive pour tablette */
+.recette-viewer-mobile-nav {
+  display: none;
+  margin-top: 2rem;
+  justify-content: center;
+}
+
+/* Responsive tablette : deux colonnes maintenues pour le confort de lecture */
 @media (max-width: 1024px) {
   .recette-viewer-content {
-    grid-template-columns: 1fr;
-    gap: 1rem;
+    grid-template-columns: minmax(240px, 0.9fr) minmax(340px, 1.1fr);
+    gap: 0;
     width: calc(100% - 2rem);
     margin: 1rem auto;
-    background: #f7f3e9;
-  }
-  
-  .recette-viewer-left,
-  .recette-viewer-right {
-    height: auto;
   }
 
   .components-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* GSM : une seule page à la fois (ingrédients ou recette) */
+@media (max-width: 768px) {
+  .recette-viewer-content {
+    display: block;
+    width: 100%;
+    height: auto;
+    flex: 1;
+    margin: 0;
+    overflow: auto;
+    background: #f7f3e9;
+  }
+
+  .recette-viewer-left,
+  .recette-viewer-right {
+    height: auto;
+    min-height: 100%;
+    overflow: visible;
+    padding: 1.5rem;
+  }
+
+  .recette-viewer.viewing-ingredients .recette-viewer-right {
+    display: none;
+  }
+
+  .recette-viewer.viewing-recipe .recette-viewer-left {
+    display: none;
+  }
+
+  .recette-viewer-mobile-nav {
+    display: flex;
   }
 }
 

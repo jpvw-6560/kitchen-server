@@ -20,6 +20,51 @@ function formatQuantite(qte) {
   return parseFloat(num.toFixed(2));
 }
 
+// Échappe une valeur avant insertion dans du HTML.
+function escapeHtml(value) {
+  return String(value === null || value === undefined ? '' : value).replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[ch]));
+}
+
+// Convertit une ligne d'ingrédient héritée (API relationnelle) en texte lisible.
+function formatLegacyIngredientLine(ing) {
+  const q = ing && ing.quantite !== null && ing.quantite !== undefined && ing.quantite !== ''
+    ? formatQuantite(ing.quantite)
+    : '';
+  const u = (ing && (ing.unite || ing.unite_base)) || '';
+  const name = (ing && ing.nom) || '';
+  return [q, u, name].filter((part) => part !== '').join(' ');
+}
+
+// Texte des ingrédients d'une recette : colonne texte si renseignée, sinon anciens ingrédients relationnels.
+function getRecipeIngredientsText(plat) {
+  if (plat && typeof plat.ingredients_texte === 'string' && plat.ingredients_texte.trim() !== '') {
+    return plat.ingredients_texte;
+  }
+  if (plat && Array.isArray(plat.ingredients) && plat.ingredients.length > 0) {
+    return plat.ingredients.map(formatLegacyIngredientLine).join('\n');
+  }
+  return '';
+}
+
+function getRecipeIngredientLines(plat) {
+  return getRecipeIngredientsText(plat)
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+}
+
+function getRecipeIngredientCount(plat) {
+  const lines = getRecipeIngredientLines(plat);
+  if (lines.length > 0) return lines.length;
+  return plat && Number.isFinite(Number(plat.nb_ingredients)) ? Number(plat.nb_ingredients) : 0;
+}
+
 // État de l'application
 const state = {
   currentView: 'plats',
@@ -31,6 +76,8 @@ const state = {
   editingPlat: null,
   editingIngredient: null,
   editMode: false,  // Mode édition désactivé par défaut
+  readOnlyPlat: false, // Formulaire plat ouvert en lecture seule
+  annualCalendar: null, // Calendrier annuel d'un plat
   typeFilter: 'all'  // Filtre type: 'all', 'Plat', 'Dessert'
 };
 
@@ -43,14 +90,13 @@ const state = {
  */
 async function showConfirmDialog(message, title = 'Confirmation', icon = '⚠️') {
   return new Promise((resolve) => {
-    // Créer l'overlay
     const overlay = document.createElement('div');
     overlay.className = 'confirm-dialog-overlay';
     overlay.innerHTML = `
       <div class="confirm-dialog-card">
         <div class="confirm-dialog-icon">${icon}</div>
-        <h3 class="confirm-dialog-title">${title}</h3>
-        <p class="confirm-dialog-message">${message}</p>
+        <h3 class="confirm-dialog-title">${escapeHtml(title)}</h3>
+        <p class="confirm-dialog-message">${escapeHtml(message)}</p>
         <div class="confirm-dialog-actions">
           <button class="confirm-dialog-btn confirm-dialog-btn-cancel">Annuler</button>
           <button class="confirm-dialog-btn confirm-dialog-btn-confirm">Supprimer</button>
@@ -60,14 +106,16 @@ async function showConfirmDialog(message, title = 'Confirmation', icon = '⚠️
     
     document.body.appendChild(overlay);
     
-    // Gérer l'annulation
     const cancelBtn = overlay.querySelector('.confirm-dialog-btn-cancel');
     const confirmBtn = overlay.querySelector('.confirm-dialog-btn-confirm');
+    let closed = false;
     
     const cleanup = (result) => {
+      if (closed) return;
+      closed = true;
       overlay.style.animation = 'fadeOut 0.2s ease';
       setTimeout(() => {
-        document.body.removeChild(overlay);
+        if (overlay.parentNode) overlay.remove();
         resolve(result);
       }, 200);
     };
@@ -75,7 +123,6 @@ async function showConfirmDialog(message, title = 'Confirmation', icon = '⚠️
     cancelBtn.addEventListener('click', () => cleanup(false));
     confirmBtn.addEventListener('click', () => cleanup(true));
     
-    // Fermer avec Escape
     const handleEscape = (e) => {
       if (e.key === 'Escape') {
         cleanup(false);
@@ -84,12 +131,75 @@ async function showConfirmDialog(message, title = 'Confirmation', icon = '⚠️
     };
     document.addEventListener('keydown', handleEscape);
     
-    // Fermer en cliquant sur l'overlay
     overlay.addEventListener('click', (e) => {
       if (e.target === overlay) {
         cleanup(false);
       }
     });
+  });
+}
+
+/**
+ * Boîte de dialogue de saisie intégrée à l'application (remplace window.prompt).
+ */
+function showPromptDialog(message, title = 'Saisie', defaultValue = '', confirmLabel = 'Valider') {
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.className = 'confirm-dialog-overlay';
+    overlay.innerHTML = `
+      <div class="confirm-dialog-card">
+        <div class="confirm-dialog-icon">✏️</div>
+        <h3 class="confirm-dialog-title">${escapeHtml(title)}</h3>
+        <p class="confirm-dialog-message">${escapeHtml(message)}</p>
+        <input type="text" class="confirm-dialog-input" value="${escapeHtml(defaultValue)}">
+        <div class="confirm-dialog-actions">
+          <button class="confirm-dialog-btn confirm-dialog-btn-cancel" type="button">Annuler</button>
+          <button class="confirm-dialog-btn confirm-dialog-btn-confirm" type="button">${escapeHtml(confirmLabel)}</button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    const input = overlay.querySelector('.confirm-dialog-input');
+    const cancelBtn = overlay.querySelector('.confirm-dialog-btn-cancel');
+    const confirmBtn = overlay.querySelector('.confirm-dialog-btn-confirm');
+    let closed = false;
+
+    const cleanup = (result) => {
+      if (closed) return;
+      closed = true;
+      overlay.style.animation = 'fadeOut 0.2s ease';
+      setTimeout(() => {
+        if (overlay.parentNode) overlay.remove();
+        resolve(result);
+      }, 200);
+    };
+
+    const accept = () => {
+      const value = input.value.trim();
+      cleanup(value === '' ? null : value);
+    };
+
+    cancelBtn.addEventListener('click', () => cleanup(null));
+    confirmBtn.addEventListener('click', accept);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        accept();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        cleanup(null);
+      }
+    });
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) cleanup(null);
+    });
+
+    setTimeout(() => {
+      input.focus();
+      input.select();
+    }, 50);
   });
 }
 
@@ -417,7 +527,8 @@ function matchesRecipeSearch(plat, query) {
     plat.legume_nom,
     plat.proteine_nom,
     plat.composants_list,
-    plat.ingredients_list
+    plat.ingredients_list,
+    plat.ingredients_texte
   ].filter(Boolean).join(' ').toLocaleLowerCase('fr');
 
   return query.toLocaleLowerCase('fr').split(/\s+/).filter(Boolean)
@@ -456,7 +567,7 @@ function renderPlats(platsToRender = state.plats) {
   }
   
   container.innerHTML = platsToRender.map(plat => `
-    <div class="card" onclick="viewPlatDetails(${plat.id})">
+    <div class="card">
       <div class="card-header">
         <h3 class="card-title">${plat.nom}</h3>
         <div class="card-header-right">
@@ -475,17 +586,19 @@ function renderPlats(platsToRender = state.plats) {
       <div class="card-meta">
         ${plat.temps_preparation ? `<span>⏱ ${plat.temps_preparation} min</span>` : ''}
         <span>👥 ${plat.nombre_personnes} pers.</span>
-        <span>🥕 ${plat.nb_ingredients} ingr.</span>
       </div>
       <div class="card-actions">
         <button class="btn-icon" onclick="viewRecette(event, ${plat.id})" title="Voir la recette">👁️</button>
         <button class="btn-icon btn-favori ${plat.favori ? 'active' : ''}" 
                 onclick="toggleFavori(event, ${plat.id})" 
                 title="Favori">⭐</button>
-        <button class="btn-icon" onclick="duplicatePlat(event, ${plat.id})" title="Dupliquer" 
-                ${!state.editMode ? 'disabled style="opacity: 0.3; cursor: not-allowed;"' : ''}>📋</button>
-        <button class="btn-icon" onclick="editPlat(event, ${plat.id})" title="Modifier" 
-                ${!state.editMode ? 'disabled style="opacity: 0.3; cursor: not-allowed;"' : ''}>✏️</button>
+        <button class="btn-icon" onclick="duplicatePlat(event, ${plat.id})" title="Copier la recette" aria-label="Copier la recette"
+                ${!state.editMode ? 'disabled style="opacity: 0.3; cursor: not-allowed;"' : ''}>⧉</button>
+        ${state.editMode ? `
+          <button class="btn-icon" onclick="editPlat(event, ${plat.id})" title="Modifier" aria-label="Modifier">✏️</button>
+        ` : `
+          <button class="btn-icon" onclick="viewPlatReadOnly(event, ${plat.id})" title="Visualiser" aria-label="Visualiser">🔍</button>
+        `}
         <button class="btn-icon" onclick="deletePlat(event, ${plat.id})" title="Supprimer" 
                 ${!state.editMode ? 'disabled style="opacity: 0.3; cursor: not-allowed;"' : ''}>🗑️</button>
       </div>
@@ -502,7 +615,7 @@ function renderFavoris(favoris) {
   }
   
   container.innerHTML = favoris.map(plat => `
-    <div class="card" onclick="viewPlatDetails(${plat.id})">
+    <div class="card">
       <div class="card-header">
         <h3 class="card-title">${plat.favori ? '⭐ ' : ''}${plat.nom}</h3>
         <span class="card-badge badge-${plat.difficulte.toLowerCase()}">${plat.difficulte}</span>
@@ -512,6 +625,9 @@ function renderFavoris(favoris) {
         ${plat.temps_preparation ? `<span>⏱ ${plat.temps_preparation} min</span>` : ''}
         <span>👥 ${plat.nombre_personnes} pers.</span>
         <span>📊 ${plat.nb_occurrences || 0}×</span>
+      </div>
+      <div class="card-actions">
+        <button class="btn-icon" onclick="showPlatAnnualCalendar(event, ${plat.id})" title="Calendrier annuel" aria-label="Calendrier annuel">📅</button>
       </div>
     </div>
   `).join('');
@@ -640,7 +756,11 @@ function setupCategoriesHandlers() {
 }
 
 async function renameCategory(oldName, count) {
-  const newName = prompt(`Renommer la catégorie "${oldName}" (${count} ingrédient${count > 1 ? 's' : ''}) :`, oldName);
+  const newName = await showPromptDialog(
+    `Renommer la catégorie (${count} ingrédient${count > 1 ? 's' : ''}) :`,
+    'Renommer la catégorie',
+    oldName
+  );
   
   if (!newName || newName.trim() === '' || newName === oldName) {
     return;
@@ -673,7 +793,7 @@ async function deleteCategory(name, count) {
     return;
   }
   
-  if (!confirm(`Supprimer la catégorie "${name}" ?`)) {
+  if (!await showConfirmDialog(`Supprimer la catégorie "${name}" ?`, 'Supprimer la catégorie', '🗑️')) {
     return;
   }
   
@@ -821,8 +941,13 @@ async function duplicatePlat(event, platId) {
     const response = await fetch(`${API_BASE}/plats/${platId}`);
     const plat = await response.json();
     
-    // Demander le nouveau nom
-    const newName = prompt(`Dupliquer "${plat.nom}"\n\nEntrez le nouveau nom :`, `${plat.nom} - Copie`);
+    // Demander le nouveau nom via une boîte de dialogue intégrée à l'application
+    const newName = await showPromptDialog(
+      'Entrez le nouveau nom de la copie :',
+      `Dupliquer "${plat.nom}"`,
+      `${plat.nom} - Copie`,
+      'Dupliquer'
+    );
     
     if (!newName || newName.trim() === '') {
       return;
@@ -991,9 +1116,10 @@ function setupModals() {
       return;
     }
     state.editingPlat = null;
+    setPlatFormReadOnly(false);
     document.getElementById('modal-plat-title').textContent = 'Nouvelle Recette';
     document.getElementById('form-plat').reset();
-    document.getElementById('plat-ingredients-list').innerHTML = '';
+    document.getElementById('plat-ingredients-texte').value = '';
     populateRecipeComponentSelects();
     document.getElementById('modal-plat').classList.add('active');
   });
@@ -1134,6 +1260,7 @@ function setupPlatForm() {
   
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (state.readOnlyPlat) return;
     
     const favoriFiled = document.getElementById('plat-favori');
     const platData = {
@@ -1148,7 +1275,8 @@ function setupPlatForm() {
       feculent_id: parseInt(document.getElementById('plat-feculent').value) || null,
       legume_id: parseInt(document.getElementById('plat-legume').value) || null,
       proteine_id: parseInt(document.getElementById('plat-proteine').value) || null,
-      preparation: document.getElementById('plat-preparation').value.trim()
+      preparation: document.getElementById('plat-preparation').value.trim(),
+      ingredients_texte: document.getElementById('plat-ingredients-texte').value.trim()
     };
     
     try {
@@ -1169,34 +1297,6 @@ function setupPlatForm() {
         return;
       }
       const platId = state.editingPlat || result.id;
-      
-      // Gérer les ingrédients
-      if (platId) {
-        // Si édition, vider d'abord les anciens ingrédients
-        if (state.editingPlat) {
-          await fetch(`${API_BASE}/plats/${platId}/ingredients`, { method: 'DELETE' });
-        }
-        
-        const ingredientRows = document.querySelectorAll('#plat-ingredients-list .ingredient-row');
-        for (const row of ingredientRows) {
-          const select = row.querySelector('.ingredient-select');
-          const quantite = row.querySelectorAll('input[type="number"]')[0];
-          const unite = row.querySelector('select:not(.ingredient-select)');
-          
-          if (select.value && quantite.value) {
-            await fetch(`${API_BASE}/plats/${platId}/ingredients`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                ingredient_id: parseInt(select.value),
-                quantite: parseFloat(quantite.value),
-                unite: unite.value
-              })
-            });
-          }
-        }
-        
-      }
       
       document.getElementById('modal-plat').classList.remove('active');
       
@@ -1272,11 +1372,6 @@ function setupPlatForm() {
       console.error('Erreur sauvegarde plat:', err);
       showNotification('Erreur lors de la sauvegarde', 'error');
     }
-  });
-  
-  // Ajouter ingrédient
-  document.getElementById('btn-add-ingredient').addEventListener('click', () => {
-    addIngredientRow();
   });
   
   // Ajouter médias
@@ -1520,41 +1615,6 @@ function setupCalendrier() {
   });
   
   document.getElementById('btn-clear-week').addEventListener('click', clearWeek);
-  document.getElementById('btn-liste-courses').addEventListener('click', loadListeCourses);
-  
-  document.getElementById('btn-select-all').addEventListener('click', () => {
-    document.querySelectorAll('.menu-checkbox').forEach(cb => cb.checked = true);
-    updateSelectionInfo();
-  });
-  
-  document.getElementById('btn-deselect-all').addEventListener('click', () => {
-    document.querySelectorAll('.menu-checkbox').forEach(cb => cb.checked = false);
-    updateSelectionInfo();
-  });
-  
-  document.getElementById('btn-preview-courses').addEventListener('click', showPreviewCourses);
-}
-
-function showPreviewCourses() {
-  const modal = document.getElementById('modal-preview-courses');
-  const content = document.getElementById('preview-courses-content');
-  
-  // Copier le contenu de la liste actuelle pour l'aperçu imprimable
-  const sourceContent = document.getElementById('liste-courses-content').innerHTML;
-  content.innerHTML = sourceContent;
-  
-  modal.style.display = 'block';
-  
-  // Fermer la modale
-  modal.querySelector('.modal-close').onclick = () => {
-    modal.style.display = 'none';
-  };
-  
-  window.onclick = (e) => {
-    if (e.target === modal) {
-      modal.style.display = 'none';
-    }
-  };
 }
 
 function getMonday(date) {
@@ -1625,7 +1685,6 @@ function renderCalendrier(menus) {
         <div class="jour-header">
           ${jour}
           <div style="display: flex; gap: 0.25rem; align-items: center;">
-            ${menu && menu.plat_nom ? `<input type="checkbox" class="menu-checkbox" data-date="${dateStr}" checked style="cursor: pointer; width: 18px; height: 18px;">` : ''}
             <button class="btn-icon-small" onclick="openMenuModal('${dateStr}', '${jour}', ${menu ? menu.plat_id : null}, ${menu ? menu.nombre_personnes : 2}, ${menu ? `'${menu.notes || ''}'` : "''"})">
               ${menu ? '✏️' : '➕'}
             </button>
@@ -1651,161 +1710,148 @@ function renderCalendrier(menus) {
       </div>
     `;
   }).join('');
-  
-  // Mettre à jour le compteur de sélection
-  updateSelectionInfo();
-  
-  // Ajouter les event listeners pour les checkboxes
-  setTimeout(() => {
-    document.querySelectorAll('.menu-checkbox').forEach(checkbox => {
-      checkbox.addEventListener('change', updateSelectionInfo);
-    });
-  }, 0);
 }
 
-function updateSelectionInfo() {
-  const checkboxes = document.querySelectorAll('.menu-checkbox');
-  const checked = document.querySelectorAll('.menu-checkbox:checked');
-  const info = document.getElementById('selection-info');
-  if (info) {
-    info.textContent = `${checked.length} jour(s) sélectionné(s) sur ${checkboxes.length}`;
-  }
-}
+/**
+ * Affiche le calendrier annuel d'un plat : un petit plat les jours où il a été réalisé.
+ */
+async function showPlatAnnualCalendar(event, platId, platNomOverride = '') {
+  if (event) event.stopPropagation();
 
-async function loadListeCourses() {
-  // Récupérer les dates sélectionnées
-  const selectedCheckboxes = document.querySelectorAll('.menu-checkbox:checked');
-  
-  if (selectedCheckboxes.length === 0) {
-    const container = document.getElementById('liste-courses-content');
-    container.innerHTML = '<p class="menu-empty">Veuillez sélectionner au moins un jour</p>';
-    return;
-  }
-  
-  const selectedDates = Array.from(selectedCheckboxes).map(cb => cb.dataset.date);
-  const dateDebut = selectedDates[0];
-  const dateFin = selectedDates[selectedDates.length - 1];
-  
+  const card = event && event.currentTarget ? event.currentTarget.closest('.card') : null;
+  const titleNode = card ? card.querySelector('.card-title') : null;
+  const platNom = platNomOverride || (titleNode ? titleNode.textContent.replace(/^⭐\s*/, '').trim() : '');
+
   try {
-    const response = await fetch(`${API_BASE}/menus/liste-courses?dateDebut=${dateDebut}&dateFin=${dateFin}`);
-    const ingredients = await response.json();
-    
-    const container = document.getElementById('liste-courses-content');
-    
-    if (ingredients.length === 0) {
-      container.innerHTML = '<p class="menu-empty">Aucun ingrédient nécessaire</p>';
-      return;
-    }
-    
-    // Séparer fruits/légumes des autres produits
-    const fruitsLegumes = [];
-    const autresProduits = [];
-    
-    ingredients.forEach(ing => {
-      const cat = ing.categorie || 'Autres';
-      const nom = ing.nom.toLowerCase();
-      
-      // Fruits, légumes, et produits frais (pommes de terre, carottes, oignons, etc.)
-      if (cat.toLowerCase().includes('fruit') || 
-          cat.toLowerCase().includes('légume') ||
-          nom.includes('pomme de terre') ||
-          nom.includes('carotte') ||
-          nom.includes('oignon') ||
-          nom.includes('ail') ||
-          nom.includes('poireau') ||
-          nom.includes('salade') ||
-          nom.includes('tomate') ||
-          nom.includes('courgette') ||
-          nom.includes('aubergine') ||
-          nom.includes('poivron') ||
-          nom.includes('chou') ||
-          nom.includes('navet') ||
-          nom.includes('radis') ||
-          nom.includes('céleri') ||
-          nom.includes('épinard') ||
-          nom.includes('scarolle')) {
-        fruitsLegumes.push(ing);
-      } else {
-        autresProduits.push(ing);
-      }
-    });
-    
-    // Grouper par catégorie dans chaque section
-    const groupedAutres = {};
-    autresProduits.forEach(ing => {
-      const cat = ing.categorie || 'Autres';
-      if (!groupedAutres[cat]) groupedAutres[cat] = [];
-      groupedAutres[cat].push(ing);
-    });
-    
-    const groupedFL = {};
-    fruitsLegumes.forEach(ing => {
-      const cat = ing.categorie || 'Autres';
-      if (!groupedFL[cat]) groupedFL[cat] = [];
-      groupedFL[cat].push(ing);
-    });
-    
-    // Générer le HTML avec deux sections
-    let html = '';
-    
-    // Section 1: Epicerie
-    if (Object.keys(groupedAutres).length > 0) {
-      html += '<div style="margin-bottom: 1.5rem;">';
-      html += '<h3 style="margin: 0 0 0.5rem 0; font-size: 1.1rem; font-weight: bold;">1. Epicerie</h3>';
-      
-      Object.entries(groupedAutres).forEach(([categorie, items]) => {
-        items.forEach(item => {
-          const qteRaw = Math.round(item.quantite_totale * 100) / 100;
-          const qte = formatQuantite(qteRaw);
-          const unite = item.unite_recette.toLowerCase() === 'pièce' || item.unite_recette.toLowerCase() === 'pièces' ? '' : item.unite_recette;
-          const texte = unite ? `${qte} ${unite} ${item.nom}` : `${qte} ${item.nom}`;
-          html += `
-            <div style="display: flex; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.3rem; font-size: 0.95rem;">
-              <span style="flex-shrink: 0;">☐</span>
-              <span>${texte}</span>
-            </div>
-          `;
-        });
+    const response = await fetch(`${API_BASE}/plats/${platId}/calendrier`);
+    if (!response.ok) throw new Error('Réponse API invalide');
+    const entriesData = await response.json();
+    const currentYear = new Date().getFullYear();
+    const entries = new Map();
+    const years = [];
+
+    if (Array.isArray(entriesData)) {
+      entriesData.forEach((item) => {
+        const rawDate = typeof item === 'string' ? item : item && item.date;
+        if (!rawDate) return;
+        const dateKey = String(rawDate).slice(0, 10);
+        entries.set(dateKey, typeof item === 'string' ? { date: dateKey } : { ...item, date: dateKey });
+        const year = Number(dateKey.slice(0, 4));
+        if (Number.isInteger(year)) years.push(year);
       });
-      
-      html += '</div>';
     }
-    
-    // Section 2: Fruits et légumes
-    if (Object.keys(groupedFL).length > 0) {
-      html += '<div style="margin-bottom: 1.5rem;">';
-      html += '<h3 style="margin: 0 0 0.5rem 0; font-size: 1.1rem; font-weight: bold;">2. Fruits et légumes</h3>';
-      
-      Object.entries(groupedFL).forEach(([categorie, items]) => {
-        items.forEach(item => {
-          const qteRaw = Math.round(item.quantite_totale * 100) / 100;
-          const qte = formatQuantite(qteRaw);
-          const unite = item.unite_recette.toLowerCase() === 'pièce' || item.unite_recette.toLowerCase() === 'pièces' ? '' : item.unite_recette;
-          const texte = unite ? `${qte} ${unite} ${item.nom}` : `${qte} ${item.nom}`;
-          html += `
-            <div style="display: flex; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.3rem; font-size: 0.95rem;">
-              <span style="flex-shrink: 0;">☐</span>
-              <span>${texte}</span>
-            </div>
-          `;
-        });
-      });
-      
-      html += '</div>';
-    }
-    
-    container.innerHTML = html;
-    
-    // Afficher le bouton d'aperçu
-    document.getElementById('btn-preview-courses').style.display = 'inline-block';
+
+    state.annualCalendar = {
+      platId,
+      platNom,
+      entries,
+      year: years.length > 0 && !years.includes(currentYear) ? Math.max(...years) : currentYear
+    };
+
+    await populateAnnualCalendarPlatSelect(platId, platNom);
+    renderAnnualCalendar();
+    document.getElementById('modal-calendrier-annuel').classList.add('active');
   } catch (err) {
-    console.error('Erreur chargement liste courses:', err);
+    console.error('Erreur chargement calendrier annuel:', err);
+    showNotification('Erreur lors du chargement du calendrier annuel', 'error');
   }
 }
 
-async function viewPlatDetails(platId) {
-  // Pour l'instant, ouvre directement l'édition
-  await editPlat(null, platId);
+async function populateAnnualCalendarPlatSelect(selectedId, selectedNom) {
+  const select = document.getElementById('annual-calendar-plat-select');
+  if (!select) return;
+
+  if (!Array.isArray(state.plats) || state.plats.length === 0) {
+    try {
+      const response = await fetch(`${API_BASE}/plats`);
+      state.plats = await response.json();
+    } catch (err) {
+      console.error('Erreur chargement des recettes pour le calendrier:', err);
+    }
+  }
+
+  const plats = [...(state.plats || [])].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+  if (selectedId && !plats.some((plat) => String(plat.id) === String(selectedId))) {
+    plats.push({ id: selectedId, nom: selectedNom || 'Recette' });
+  }
+
+  select.innerHTML = plats
+    .map((plat) => `<option value="${escapeHtml(plat.id)}">${escapeHtml(plat.nom)}</option>`)
+    .join('');
+  select.value = String(selectedId);
+}
+
+function changeAnnualCalendarPlat(platId) {
+  const select = document.getElementById('annual-calendar-plat-select');
+  const selectedOption = select ? select.options[select.selectedIndex] : null;
+  const platNom = selectedOption ? selectedOption.textContent : '';
+  showPlatAnnualCalendar(null, platId, platNom);
+}
+
+function changeAnnualCalendarYear(delta) {
+  if (!state.annualCalendar) return;
+  state.annualCalendar.year += delta;
+  renderAnnualCalendar();
+}
+
+function renderAnnualCalendar() {
+  const calendar = state.annualCalendar;
+  if (!calendar) return;
+
+  const yearLabel = document.getElementById('annual-calendar-year');
+  const grid = document.getElementById('annual-calendar-grid');
+  const monthNames = [
+    'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
+    'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'
+  ];
+  const dayInitials = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+
+  yearLabel.textContent = String(calendar.year);
+
+  const monthsHtml = monthNames.map((monthName, monthIndex) => {
+    const firstDay = new Date(calendar.year, monthIndex, 1);
+    const offset = (firstDay.getDay() + 6) % 7; // Semaine commençant le lundi
+    const daysInMonth = new Date(calendar.year, monthIndex + 1, 0).getDate();
+    const cells = [];
+
+    for (let i = 0; i < offset; i += 1) {
+      cells.push('<span class="annual-day annual-day-empty"></span>');
+    }
+
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const month = String(monthIndex + 1).padStart(2, '0');
+      const dayStr = String(day).padStart(2, '0');
+      const dateKey = `${calendar.year}-${month}-${dayStr}`;
+      const done = calendar.entries.has(dateKey);
+      cells.push(`
+        <span class="annual-day${done ? ' annual-day-done' : ''}"${done ? ` title="Réalisé le ${dayStr}/${month}/${calendar.year}"` : ''}>
+          <span class="annual-day-number">${day}</span>
+          ${done ? '<span class="annual-day-dish" aria-label="Plat réalisé">🍽️</span>' : ''}
+        </span>
+      `);
+    }
+
+    return `
+      <section class="annual-month">
+        <h3>${monthName}</h3>
+        <div class="annual-weekdays">
+          ${dayInitials.map((initial) => `<span>${initial}</span>`).join('')}
+        </div>
+        <div class="annual-days">
+          ${cells.join('')}
+        </div>
+      </section>
+    `;
+  }).join('');
+
+  grid.innerHTML = monthsHtml;
+}
+
+function showRecipeStep(step) {
+  const viewer = document.querySelector('.recette-viewer');
+  if (!viewer) return;
+  viewer.classList.toggle('viewing-recipe', step === 'recipe');
+  viewer.classList.toggle('viewing-ingredients', step !== 'recipe');
 }
 
 /**
@@ -1821,14 +1867,17 @@ async function viewRecette(event, platId) {
     
     // Créer la vue pleine page
     const viewer = document.createElement('div');
-    viewer.className = 'recette-viewer';
+    viewer.className = 'recette-viewer viewing-ingredients';
     
     // Trouver la vidéo si elle existe
     const video = plat.medias?.find(m => m.type === 'video');
+    const ingredientLines = getRecipeIngredientLines(plat);
+    const nombrePersonnes = Number(plat.nombre_personnes) || 0;
+    const personnesLabel = `${nombrePersonnes} personne${nombrePersonnes > 1 ? 's' : ''}`;
     
     viewer.innerHTML = `
       <div class="recette-viewer-header">
-        <h1>${plat.nom}</h1>
+        <h1>${escapeHtml(plat.nom)}</h1>
         <div class="recette-viewer-actions">
           ${video ? `<button class="btn-primary" onclick="playRecetteVideo('${video.chemin_fichier}')">🎥 Voir la vidéo</button>` : ''}
           <button class="btn-secondary" onclick="closeRecetteViewer()">✕ Fermer</button>
@@ -1837,39 +1886,33 @@ async function viewRecette(event, platId) {
       <div class="recette-viewer-content">
         <div class="recette-viewer-left">
           <h2>Ingrédients</h2>
-          <div class="recette-viewer-meta">
-            <span>👥 ${plat.nombre_personnes} personnes</span>
-            ${plat.temps_preparation ? `<span>⏱ ${plat.temps_preparation} min</span>` : ''}
-            <span class="badge-${plat.difficulte.toLowerCase()}">${plat.difficulte}</span>
-          </div>
-          <div class="recette-main-components">
-            ${plat.feculent_nom ? `<div><span>Féculent</span><strong>${plat.feculent_nom}</strong></div>` : ''}
-            ${plat.legume_nom ? `<div><span>Légume</span><strong>${plat.legume_nom}</strong></div>` : ''}
-            ${plat.proteine_nom ? `<div><span>Protéine</span><strong>${plat.proteine_nom}</strong></div>` : ''}
-          </div>
-          ${plat.ingredients && plat.ingredients.length > 0 ? `
+          <p class="recette-viewer-servings">Pour ${escapeHtml(personnesLabel)}</p>
+          ${ingredientLines.length > 0 ? `
             <ul class="recette-viewer-ingredients">
-              ${plat.ingredients.map(ing => `
-                <li>
-                  <span class="ingredient-quantite">${ing.quantite ? formatQuantite(ing.quantite) : ''} ${ing.unite || ''}</span>
-                  <span class="ingredient-nom">${ing.nom}</span>
-                </li>
+              ${ingredientLines.map(line => `
+                <li class="ingredient-line">${escapeHtml(line)}</li>
               `).join('')}
             </ul>
-          ` : '<p>Aucun ingrédient</p>'}
+          ` : '<p class="recette-viewer-empty">Aucun ingrédient</p>'}
           ${plat.conseils_chef ? `
             <div class="recette-viewer-conseils">
               <h3>💡 Conseils du chef</h3>
-              <p>${plat.conseils_chef}</p>
+              <p>${escapeHtml(plat.conseils_chef)}</p>
             </div>
           ` : ''}
+          <div class="recette-viewer-mobile-nav">
+            <button type="button" class="btn-primary" onclick="showRecipeStep('recipe')">Vers la recette →</button>
+          </div>
         </div>
         <div class="recette-viewer-right">
           <h2>La recette</h2>
-          ${plat.description ? `<p class="recette-introduction">${plat.description}</p>` : ''}
+          ${plat.description ? `<p class="recette-introduction">${escapeHtml(plat.description)}</p>` : ''}
           ${plat.preparation
-            ? `<div class="recette-text">${plat.preparation}</div>`
+            ? `<div class="recette-text">${escapeHtml(plat.preparation)}</div>`
             : '<p>Aucune préparation indiquée</p>'}
+          <div class="recette-viewer-mobile-nav">
+            <button type="button" class="btn-secondary" onclick="showRecipeStep('ingredients')">← Vers les ingrédients</button>
+          </div>
         </div>
       </div>
     `;
@@ -1908,6 +1951,69 @@ function playRecetteVideo(cheminFichier) {
   document.body.appendChild(modal);
 }
 
+function setPlatFormReadOnly(isReadOnly) {
+  const modal = document.getElementById('modal-plat');
+  const form = document.getElementById('form-plat');
+  if (!modal || !form) return;
+
+  state.readOnlyPlat = isReadOnly;
+  modal.classList.toggle('read-only', isReadOnly);
+  form.querySelectorAll('input, textarea, select').forEach((field) => {
+    field.disabled = isReadOnly;
+  });
+
+  const submitBtn = form.querySelector('button[type="submit"]');
+  if (submitBtn) submitBtn.style.display = isReadOnly ? 'none' : '';
+
+  const uploadZone = form.querySelector('.media-upload-zone');
+  if (uploadZone) uploadZone.style.display = isReadOnly ? 'none' : '';
+
+  const cancelAction = form.querySelector('.form-actions .modal-close');
+  if (cancelAction) cancelAction.textContent = isReadOnly ? 'Fermer' : 'Annuler';
+}
+
+function fillPlatFormFields(plat) {
+  document.getElementById('plat-nom').value = plat.nom || '';
+  document.getElementById('plat-description').value = plat.description || '';
+  document.getElementById('plat-type').value = plat.type || 'Plat';
+  document.getElementById('plat-temps').value = plat.temps_preparation || '';
+  document.getElementById('plat-difficulte').value = plat.difficulte || 'Moyen';
+  document.getElementById('plat-conseils').value = plat.conseils_chef || '';
+  document.getElementById('plat-personnes').value = plat.nombre_personnes || 4;
+  document.getElementById('plat-favori').checked = Boolean(plat.favori);
+  document.getElementById('plat-preparation').value = plat.preparation || '';
+  document.getElementById('plat-ingredients-texte').value = getRecipeIngredientsText(plat);
+  populateRecipeComponentSelects({
+    feculent: plat.feculent_id,
+    legume: plat.legume_id,
+    proteine: plat.proteine_id
+  });
+}
+
+async function viewPlatReadOnly(event, platId) {
+  if (event) event.stopPropagation();
+  if (state.editMode) {
+    await editPlat(event, platId);
+    return;
+  }
+
+  try {
+    const response = await fetch(`${API_BASE}/plats/${platId}`);
+    const plat = await response.json();
+
+    state.editingPlat = null;
+    setPlatFormReadOnly(false);
+    document.getElementById('modal-plat-title').textContent = 'Visualiser la Recette';
+    fillPlatFormFields(plat);
+    await loadMediasForPlat(platId);
+    setPlatFormReadOnly(true);
+    document.getElementById('modal-plat').classList.add('active');
+  } catch (err) {
+    console.error('Erreur chargement plat en lecture seule:', err);
+    showNotification('Erreur lors du chargement de la recette', 'error');
+  }
+}
+
 async function editPlat(event, platId) {
   if (event) event.stopPropagation();
   
@@ -1923,69 +2029,11 @@ async function editPlat(event, platId) {
     
     // Mettre à jour l'état
     state.editingPlat = platId;
+    setPlatFormReadOnly(false);
     
     // Remplir le formulaire
     document.getElementById('modal-plat-title').textContent = 'Modifier la Recette';
-    document.getElementById('plat-nom').value = plat.nom || '';
-    document.getElementById('plat-description').value = plat.description || '';
-    document.getElementById('plat-type').value = plat.type || 'Plat';
-    document.getElementById('plat-temps').value = plat.temps_preparation || '';
-    document.getElementById('plat-difficulte').value = plat.difficulte || 'Moyen';
-    document.getElementById('plat-conseils').value = plat.conseils_chef || '';
-    document.getElementById('plat-personnes').value = plat.nombre_personnes || 4;
-    document.getElementById('plat-favori').checked = Boolean(plat.favori);
-    document.getElementById('plat-preparation').value = plat.preparation || '';
-    populateRecipeComponentSelects({
-      feculent: plat.feculent_id,
-      legume: plat.legume_id,
-      proteine: plat.proteine_id
-    });
-    
-    // Remplir les ingrédients
-    const ingredientsContainer = document.getElementById('plat-ingredients-list');
-    ingredientsContainer.innerHTML = '';
-    if (plat.ingredients && plat.ingredients.length > 0) {
-      plat.ingredients.forEach(ing => {
-        const row = document.createElement('div');
-        row.className = 'ingredient-row';
-        row.innerHTML = `
-          <select class="ingredient-select">
-            <option value="">Sélectionner...</option>
-            <option value="__new__" style="color: var(--primary); font-weight: 600;">➕ Créer un nouvel ingrédient...</option>
-            ${[...state.ingredients].sort((a, b) => a.nom.localeCompare(b.nom)).map(i => 
-              `<option value="${i.id}" ${i.id === ing.id ? 'selected' : ''}>${i.nom}</option>`
-            ).join('')}
-          </select>
-          <input type="number" placeholder="Quantité" step="0.1" min="0" value="${ing.quantite || ''}">
-          <select>
-            ${state.config.unites.map(u => 
-              `<option value="${u}" ${u === ing.unite ? 'selected' : ''}>${u}</option>`
-            ).join('')}
-          </select>
-          <button type="button" class="btn-remove" onclick="this.parentElement.remove()">✕</button>
-        `;
-        
-        // Ajouter l'écouteur pour "Créer nouveau"
-        const select = row.querySelector('.ingredient-select');
-        select.addEventListener('change', async (e) => {
-          if (e.target.value === '__new__') {
-            e.target.value = ing.id; // Garder la valeur actuelle temporairement
-            const newIngredient = await showQuickIngredientForm();
-            if (newIngredient) {
-              await loadIngredients();
-              e.target.innerHTML = `
-                <option value="">Sélectionner...</option>
-                <option value="__new__" style="color: var(--primary); font-weight: 600;">➕ Créer un nouvel ingrédient...</option>
-                ${state.ingredients.map(i => `<option value="${i.id}">${i.nom}</option>`).join('')}
-              `;
-              e.target.value = newIngredient.id;
-            }
-          }
-        });
-        
-        ingredientsContainer.appendChild(row);
-      });
-    }
+    fillPlatFormFields(plat);
     
     // Remplir les médias
     await loadMediasForPlat(platId);
@@ -2381,9 +2429,10 @@ function createRecetteFromMenu(nomRecette) {
   
   // Préparer la modale de création
   state.editingPlat = null;
+  setPlatFormReadOnly(false);
   document.getElementById('modal-plat-title').textContent = 'Nouvelle Recette';
   document.getElementById('form-plat').reset();
-  document.getElementById('plat-ingredients-list').innerHTML = '';
+  document.getElementById('plat-ingredients-texte').value = '';
   populateRecipeComponentSelects();
   
   // Pré-remplir le nom avec ce qui a été recherché

@@ -13,6 +13,7 @@ router.post('/', platController.createPlat);
 
 // Route de duplication (AVANT /:id pour éviter les conflits)
 router.post('/:id/duplicate', platController.duplicatePlat);
+router.get('/:id/calendrier', platController.getPlatCalendar);
 
 // Routes avec :id (doivent être APRÈS les routes spécifiques)
 router.get('/:id', platController.getPlatById);
